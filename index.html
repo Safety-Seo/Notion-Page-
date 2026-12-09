@@ -195,6 +195,8 @@
     /* --- 2. WEATHER WIDGET --- */
     .search-box {
       display: flex;
+      align-items: center;
+      gap: 4px;
       background: rgba(0, 0, 0, 0.25);
       border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 14px;
@@ -223,7 +225,26 @@
       color: var(--text-secondary);
     }
 
-    .search-box button {
+    .search-box .locate-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: var(--text-primary);
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .search-box .locate-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .search-box .locate-btn:active {
+      transform: scale(0.96);
+    }
+
+    .search-box button.go-btn {
       background: var(--accent-gradient);
       border: none;
       border-radius: 10px;
@@ -236,11 +257,11 @@
       transition: opacity 0.2s, transform 0.1s;
     }
 
-    .search-box button:hover {
+    .search-box button.go-btn:hover {
       opacity: 0.92;
     }
 
-    .search-box button:active {
+    .search-box button.go-btn:active {
       transform: scale(0.96);
     }
 
@@ -373,12 +394,13 @@
         </div>
         <div class="search-box">
           <input type="text" id="city-input" placeholder="Search city..." onkeydown="if(event.key==='Enter') searchWeather()">
-          <button type="button" onclick="searchWeather()">Go</button>
+          <button type="button" class="locate-btn" onclick="detectLocation()" title="Use current location">📍</button>
+          <button type="button" class="go-btn" onclick="searchWeather()">Go</button>
         </div>
         <div class="weather-main">
-          <div id="weather-city">Thanjavur</div>
+          <div id="weather-city">Locating...</div>
           <div id="weather-temp">--°</div>
-          <div id="weather-desc">Fetching forecast...</div>
+          <div id="weather-desc">Detecting position...</div>
         </div>
       </div>
 
@@ -456,13 +478,56 @@
       95: "Thunderstorm ⛈️", 96: "Thunderstorm + Hail ⛈️", 99: "Heavy Hail Storm ⛈️"
     };
 
-    async function fetchWeather(city) {
+    async function fetchWeatherByCoords(lat, lon, fallbackName = null) {
       const cityEl = document.getElementById('weather-city');
       const tempEl = document.getElementById('weather-temp');
       const descEl = document.getElementById('weather-desc');
 
       try {
         descEl.textContent = "Updating...";
+
+        let displayName = fallbackName;
+        if (!displayName) {
+          try {
+            const revUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
+            const revRes = await fetch(revUrl);
+            const revData = await revRes.json();
+            const city = revData.city || revData.locality || revData.principalSubdivision;
+            const country = revData.countryCode;
+            if (city) {
+              displayName = country ? `${city}, ${country}` : city;
+            }
+          } catch (e) {
+            displayName = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+          }
+        }
+
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}¤t=temperature_2m,weather_code,wind_speed_10m`;
+        const weatherRes = await fetch(weatherUrl);
+        if (!weatherRes.ok) throw new Error("Weather fetch failed");
+        const weatherData = await weatherRes.json();
+
+        const current = weatherData.current;
+        const temp = Math.round(current.temperature_2m);
+        const code = current.weather_code;
+        const wind = current.wind_speed_10m;
+
+        cityEl.textContent = displayName || "Current Location";
+        tempEl.textContent = `${temp}°C`;
+        descEl.textContent = weatherCodes[code] || `Wind: ${wind} km/h`;
+      } catch (error) {
+        console.error("Weather error:", error);
+        descEl.textContent = "Connection error (check internet)";
+      }
+    }
+
+    async function fetchWeather(city) {
+      const cityEl = document.getElementById('weather-city');
+      const tempEl = document.getElementById('weather-temp');
+      const descEl = document.getElementById('weather-desc');
+
+      try {
+        descEl.textContent = "Searching...";
 
         const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
         const geoRes = await fetch(geoUrl);
@@ -477,20 +542,8 @@
         }
 
         const { latitude, longitude, name, country } = geoData.results[0];
-
-        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,wind_speed_10m`;
-        const weatherRes = await fetch(weatherUrl);
-        if (!weatherRes.ok) throw new Error("Weather fetch failed");
-        const weatherData = await weatherRes.json();
-
-        const current = weatherData.current;
-        const temp = Math.round(current.temperature_2m);
-        const code = current.weather_code;
-        const wind = current.wind_speed_10m;
-
-        cityEl.textContent = country ? `${name}, ${country}` : name;
-        tempEl.textContent = `${temp}°C`;
-        descEl.textContent = weatherCodes[code] || `Wind: ${wind} km/h`;
+        const formattedName = country ? `${name}, ${country}` : name;
+        await fetchWeatherByCoords(latitude, longitude, formattedName);
       } catch (error) {
         console.error("Weather error:", error);
         descEl.textContent = "Connection error (check internet)";
@@ -505,7 +558,45 @@
       }
     }
 
-    fetchWeather("Thanjavur");
+    async function fallbackToIPLocation() {
+      try {
+        const ipRes = await fetch('https://ipwho.is/');
+        const ipData = await ipRes.json();
+        if (ipData.success && ipData.latitude && ipData.longitude) {
+          const label = ipData.country_code ? `${ipData.city}, ${ipData.country_code}` : ipData.city;
+          await fetchWeatherByCoords(ipData.latitude, ipData.longitude, label);
+          return;
+        }
+      } catch (e) {
+        console.warn("IP geolocation failed, using default city.");
+      }
+      fetchWeather("Thanjavur");
+    }
+
+    function detectLocation() {
+      const cityEl = document.getElementById('weather-city');
+      const descEl = document.getElementById('weather-desc');
+
+      cityEl.textContent = "Locating...";
+      descEl.textContent = "Detecting position...";
+
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            fetchWeatherByCoords(position.coords.latitude, position.coords.longitude);
+          },
+          (error) => {
+            console.warn("Browser geolocation denied/unavailable:", error.message);
+            fallbackToIPLocation();
+          },
+          { timeout: 6000, maximumAge: 300000 }
+        );
+      } else {
+        fallbackToIPLocation();
+      }
+    }
+
+    detectLocation();
 
     /* ================= CALCULATOR LOGIC ================= */
     const display = document.getElementById('calc-display');
@@ -615,3 +706,4 @@
 
 </body>
 </html>
+```[cite: 1]
