@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notion Glass Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --glass-bg: rgba(255, 255, 255, 0.06);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-highlight: rgba(255, 255, 255, 0.25);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent-gradient: linear-gradient(135deg, #38bdf8, #818cf8, #c084fc);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background-color: #090d16;
+      color: var(--text-primary);
+      font-family: 'Outfit', sans-serif;
+      overflow-x: hidden;
+    }
+
+    .page-wrapper {
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      position: relative;
+    }
+
+    /* --- ANIMATED AMBIENT MESH BACKGROUND --- */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.55;
+      animation: float 16s infinite ease-in-out alternate;
+    }
+
+    .orb-1 {
+      width: 400px;
+      height: 400px;
+      background: #4f46e5;
+      top: -10%;
+      left: -5%;
+    }
+
+    .orb-2 {
+      width: 360px;
+      height: 360px;
+      background: #0ea5e9;
+      bottom: -10%;
+      right: -5%;
+      animation-delay: -5s;
+    }
+
+    .orb-3 {
+      width: 280px;
+      height: 280px;
+      background: #ec4899;
+      top: 40%;
+      left: 45%;
+      opacity: 0.35;
+      animation-delay: -10s;
+    }
+
+    @keyframes float {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(35px, -35px) scale(1.08); }
+    }
+
+    /* --- DASHBOARD LAYOUT --- */
+    .dashboard {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 22px;
+      max-width: 1120px;
+      width: 100%;
+    }
+
+    /* --- GLASSMORPHISM CARD --- */
+    .card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border);
+      border-top: 1px solid var(--glass-highlight);
+      border-radius: 24px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 45px -12px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 25px 55px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .card-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 2.2px;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 10px #38bdf8;
+    }
+
+    /* --- 1. CLOCK WIDGET --- */
+    .clock-body {
+      text-align: center;
+      margin: auto 0;
+      padding: 12px 0;
+    }
+
+    .time-wrapper {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    #time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 3rem;
+      font-weight: 600;
+      letter-spacing: -1.5px;
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    #ampm {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #818cf8;
+    }
+
+    #date {
+      margin-top: 12px;
+      font-size: 1rem;
+      font-weight: 300;
+      color: var(--text-secondary);
+    }
+
+    .clock-footer {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* --- 2. WEATHER WIDGET --- */
+    .search-box {
+      display: flex;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 5px;
+      margin-bottom: 18px;
+      transition: border-color 0.2s;
+    }
+
+    .search-box:focus-within {
+      border-color: #818cf8;
+    }
+
+    .search-box input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      padding: 8px 10px;
+      color: var(--text-primary);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.92rem;
+      outline: none;
+      min-width: 0;
+    }
+
+    .search-box input::placeholder {
+      color: var(--text-secondary);
+    }
+
+    .search-box button {
+      background: var(--accent-gradient);
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      color: #ffffff;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    .search-box button:hover {
+      opacity: 0.92;
+    }
+
+    .search-box button:active {
+      transform: scale(0.96);
+    }
+
+    .weather-main {
+      text-align: center;
+      margin: auto 0;
+    }
+
+    #weather-city {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    #weather-temp {
+      font-size: 3.4rem;
+      font-weight: 700;
+      margin: 6px 0;
+      background: linear-gradient(180deg, #ffffff 20%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    #weather-desc {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+
+    /* --- 3. CALCULATOR WIDGET --- */
+    .calc-display {
+      width: 100%;
+      height: 60px;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.8rem;
+      text-align: right;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+
+    .calc-buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+    }
+
+    .calc-buttons button {
+      height: 48px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .calc-buttons button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      transform: translateY(-2px);
+    }
+
+    .calc-buttons button:active {
+      transform: scale(0.95);
+    }
+
+    .calc-buttons .operator {
+      background: rgba(129, 140, 248, 0.15);
+      color: #a5b4fc;
+    }
+
+    .calc-buttons .operator:hover {
+      background: rgba(129, 140, 248, 0.28);
+    }
+
+    .calc-buttons .equal {
+      background: var(--accent-gradient);
+      color: #ffffff;
+      border: none;
+      grid-column: span 2;
+      box-shadow: 0 8px 20px -6px rgba(129, 140, 248, 0.6);
+    }
+
+    .calc-buttons .equal:hover {
+      opacity: 0.92;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="page-wrapper">
+    <div class="ambient-bg">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+    </div>
+
+    <div class="dashboard">
+      <!-- 1. CLOCK CARD -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Local Time</span>
+          <span class="status-dot"></span>
+        </div>
+        <div class="clock-body">
+          <div class="time-wrapper">
+            <span id="time">00:00:00</span>
+            <span id="ampm">AM</span>
+          </div>
+          <div id="date">Loading date...</div>
+        </div>
+        <div class="clock-footer" id="greeting">Have a productive day ✨</div>
+      </div>
+
+      <!-- 2. WEATHER CARD -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Atmosphere</span>
+          <span class="status-dot" style="background: #c084fc; box-shadow: 0 0 10px #c084fc;"></span>
+        </div>
+        <div class="search-box">
+          <input type="text" id="city-input" placeholder="Search city..." onkeydown="if(event.key==='Enter') searchWeather()">
+          <button type="button" onclick="searchWeather()">Go</button>
+        </div>
+        <div class="weather-main">
+          <div id="weather-city">Thanjavur</div>
+          <div id="weather-temp">--°</div>
+          <div id="weather-desc">Fetching forecast...</div>
+        </div>
+      </div>
+
+      <!-- 3. CALCULATOR CARD -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Calculator</span>
+          <span class="status-dot" style="background: #34d399; box-shadow: 0 0 10px #34d399;"></span>
+        </div>
+        <div>
+          <input type="text" id="calc-display" class="calc-display" readonly placeholder="0">
+          <div class="calc-buttons">
+            <button type="button" class="operator" onclick="clearCalc()">AC</button>
+            <button type="button" class="operator" onclick="deleteLast()">⌫</button>
+            <button type="button" class="operator" onclick="appendCalc('%')">%</button>
+            <button type="button" class="operator" onclick="appendCalc('÷')">÷</button>
+
+            <button type="button" onclick="appendCalc('7')">7</button>
+            <button type="button" onclick="appendCalc('8')">8</button>
+            <button type="button" onclick="appendCalc('9')">9</button>
+            <button type="button" class="operator" onclick="appendCalc('×')">×</button>
+
+            <button type="button" onclick="appendCalc('4')">4</button>
+            <button type="button" onclick="appendCalc('5')">5</button>
+            <button type="button" onclick="appendCalc('6')">6</button>
+            <button type="button" class="operator" onclick="appendCalc('−')">−</button>
+
+            <button type="button" onclick="appendCalc('1')">1</button>
+            <button type="button" onclick="appendCalc('2')">2</button>
+            <button type="button" onclick="appendCalc('3')">3</button>
+            <button type="button" class="operator" onclick="appendCalc('+')">+</button>
+
+            <button type="button" onclick="appendCalc('0')">0</button>
+            <button type="button" onclick="appendCalc('.')">.</button>
+            <button type="button" class="equal" onclick="calculateResult()">=</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ================= CLOCK & GREETING LOGIC ================= */
+    function updateClock() {
+      const now = new Date();
+      let rawHours = now.getHours();
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      const seconds = String(now.getSeconds()).padStart(2, '0');
+      const ampm = rawHours >= 12 ? 'PM' : 'AM';
+
+      const greetingEl = document.getElementById('greeting');
+      if (rawHours < 12) greetingEl.textContent = "Good Morning ☀️";
+      else if (rawHours < 18) greetingEl.textContent = "Good Afternoon 🌤️";
+      else greetingEl.textContent = "Good Evening 🌙";
+
+      let hours = rawHours % 12 || 12;
+      const formattedHours = String(hours).padStart(2, '0');
+
+      document.getElementById('time').textContent = `${formattedHours}:${minutes}:${seconds}`;
+      document.getElementById('ampm').textContent = ampm;
+
+      const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+      document.getElementById('date').textContent = now.toLocaleDateString(undefined, options);
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    /* ================= WEATHER LOGIC ================= */
+    const weatherCodes = {
+      0: "Clear Sky ☀️", 1: "Mainly Clear 🌤️", 2: "Partly Cloudy ⛅", 3: "Overcast ☁️",
+      45: "Foggy 🌫️", 48: "Rime Fog 🌫️",
+      51: "Light Drizzle 🌦️", 53: "Moderate Drizzle 🌦️", 55: "Dense Drizzle 🌧️",
+      61: "Slight Rain 🌧️", 63: "Moderate Rain 🌧️", 65: "Heavy Rain ⛈️",
+      80: "Light Showers 🌦️", 81: "Moderate Showers 🌧️", 82: "Violent Showers ⛈️",
+      95: "Thunderstorm ⛈️", 96: "Thunderstorm + Hail ⛈️", 99: "Heavy Hail Storm ⛈️"
+    };
+
+    async function fetchWeather(city) {
+      const cityEl = document.getElementById('weather-city');
+      const tempEl = document.getElementById('weather-temp');
+      const descEl = document.getElementById('weather-desc');
+
+      try {
+        descEl.textContent = "Updating...";
+
+        const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+        const geoRes = await fetch(geoUrl);
+        if (!geoRes.ok) throw new Error("Geocoding failed");
+        const geoData = await geoRes.json();
+
+        if (!geoData.results || geoData.results.length === 0) {
+          cityEl.textContent = "City Not Found";
+          tempEl.textContent = "--°";
+          descEl.textContent = "Check spelling & retry";
+          return;
+        }
+
+        const { latitude, longitude, name, country } = geoData.results[0];
+
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,wind_speed_10m`;
+        const weatherRes = await fetch(weatherUrl);
+        if (!weatherRes.ok) throw new Error("Weather fetch failed");
+        const weatherData = await weatherRes.json();
+
+        const current = weatherData.current;
+        const temp = Math.round(current.temperature_2m);
+        const code = current.weather_code;
+        const wind = current.wind_speed_10m;
+
+        cityEl.textContent = country ? `${name}, ${country}` : name;
+        tempEl.textContent = `${temp}°C`;
+        descEl.textContent = weatherCodes[code] || `Wind: ${wind} km/h`;
+      } catch (error) {
+        console.error("Weather error:", error);
+        descEl.textContent = "Connection error (check internet)";
+      }
+    }
+
+    function searchWeather() {
+      const input = document.getElementById('city-input');
+      const city = input.value.trim();
+      if (city) {
+        fetchWeather(city);
+      }
+    }
+
+    fetchWeather("Thanjavur");
+
+    /* ================= CALCULATOR LOGIC ================= */
+    const display = document.getElementById('calc-display');
+    const operators = ['+', '−', '×', '÷', '%'];
+    let justCalculated = false;
+
+    function appendCalc(value) {
+      if (display.value === 'Error') {
+        display.value = '';
+      }
+
+      if (justCalculated && !operators.includes(value)) {
+        display.value = '';
+      }
+      justCalculated = false;
+
+      const lastChar = display.value.slice(-1);
+
+      if (display.value === '' && ['×', '÷', '%', '+'].includes(value)) {
+        return;
+      }
+
+      if (operators.includes(lastChar) && operators.includes(value) && lastChar !== '%') {
+        display.value = display.value.slice(0, -1) + value;
+        return;
+      }
+
+      if (value === '.') {
+        const parts = display.value.split(/[+\−×÷%]/);
+        const currentNumber = parts[parts.length - 1];
+        if (currentNumber.includes('.')) return;
+        if (currentNumber === '') display.value += '0';
+      }
+
+      display.value += value;
+    }
+
+    function clearCalc() {
+      display.value = '';
+      justCalculated = false;
+    }
+
+    function deleteLast() {
+      if (display.value === 'Error') {
+        display.value = '';
+        return;
+      }
+      display.value = display.value.slice(0, -1);
+    }
+
+    function calculateResult() {
+      try {
+        let expr = display.value.trim();
+        if (!expr) return;
+
+        while (expr.length > 0 && ['+', '−', '×', '÷', '.'].includes(expr.slice(-1))) {
+          expr = expr.slice(0, -1);
+        }
+        if (!expr) return;
+
+        let jsExpr = expr
+          .replace(/×/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/−/g, '-')
+          .replace(/(\d+(\.\d+)?)%/g, '($1/100)');
+
+        if (!/^[0-9+\-*/().\s]+$/.test(jsExpr)) {
+          throw new Error("Invalid characters");
+        }
+
+        const result = Function('"use strict"; return (' + jsExpr + ')')();
+
+        if (!isFinite(result) || isNaN(result)) {
+          throw new Error("Math error");
+        }
+
+        const formatted = Math.round(result * 100000000) / 100000000;
+        display.value = String(formatted);
+        justCalculated = true;
+      } catch (err) {
+        display.value = 'Error';
+        justCalculated = false;
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement.id === 'city-input') return;
+
+      if (e.key >= '0' && e.key <= '9') appendCalc(e.key);
+      else if (e.key === '.') appendCalc('.');
+      else if (e.key === '+') appendCalc('+');
+      else if (e.key === '-') appendCalc('−');
+      else if (e.key === '*') appendCalc('×');
+      else if (e.key === '/') {
+        e.preventDefault();
+        appendCalc('÷');
+      }
+      else if (e.key === '%') appendCalc('%');
+      else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        calculateResult();
+      }
+      else if (e.key === 'Backspace') deleteLast();
+      else if (e.key === 'Escape' || e.key.toLowerCase() === 'c') clearCalc();
+    });
+  </script>
+
+</body>
+</html>
