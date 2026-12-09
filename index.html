@@ -468,165 +468,190 @@
     updateClock();
     setInterval(updateClock, 1000);
 
-/* ================= WEATHER LOGIC ================= */
-const weatherCodes = {
-  0: "Clear Sky ☀️", 1: "Mainly Clear 🌤️", 2: "Partly Cloudy ⛅", 3: "Overcast ☁️",
-  45: "Foggy 🌫️", 48: "Rime Fog 🌫️",
-  51: "Light Drizzle 🌦️", 53: "Moderate Drizzle 🌦️", 55: "Dense Drizzle 🌧️",
-  61: "Slight Rain 🌧️", 63: "Moderate Rain 🌧️", 65: "Heavy Rain ⛈️",
-  80: "Light Showers 🌦️", 81: "Moderate Showers 🌧️", 82: "Violent Showers ⛈️",
-  95: "Thunderstorm ⛈️", 96: "Thunderstorm + Hail ⛈️", 99: "Heavy Hail Storm ⛈️"
-};
+    /* ================= WEATHER LOGIC ================= */
+    const weatherCodes = {
+      0: "Clear Sky ☀️", 1: "Mainly Clear 🌤️", 2: "Partly Cloudy ⛅", 3: "Overcast ☁️",
+      45: "Foggy 🌫️", 48: "Rime Fog 🌫️",
+      51: "Light Drizzle 🌦️", 53: "Moderate Drizzle 🌦️", 55: "Dense Drizzle 🌧️",
+      61: "Slight Rain 🌧️", 63: "Moderate Rain 🌧️", 65: "Heavy Rain ⛈️",
+      80: "Light Showers 🌦️", 81: "Moderate Showers 🌧️", 82: "Violent Showers ⛈️",
+      95: "Thunderstorm ⛈️", 96: "Thunderstorm + Hail ⛈️", 99: "Heavy Hail Storm ⛈️"
+    };
 
-async function fetchWithTimeout(url, timeoutMs = 6000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    return res;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function getCityNameFromCoords(lat, lon) {
-  try {
-    const revUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
-    const revRes = await fetchWithTimeout(revUrl, 4000);
-    if (!revRes.ok) throw new Error("Reverse geocode failed");
-    const revData = await revRes.json();
-    const city = revData.city || revData.locality || revData.principalSubdivision;
-    const country = revData.countryCode;
-    if (city) {
-      return country ? `${city}, ${country}` : city;
-    }
-  } catch (e) {
-    console.warn("Reverse geocoding fallback:", e.message);
-  }
-  return `${Number(lat).toFixed(2)}°, ${Number(lon).toFixed(2)}°`;
-}
-
-async function fetchWeatherByCoords(lat, lon, fallbackName = null) {
-  const cityEl = document.getElementById('weather-city');
-  const tempEl = document.getElementById('weather-temp');
-  const descEl = document.getElementById('weather-desc');
-
-  try {
-    descEl.textContent = "Updating...";
-
-    const displayName = fallbackName || await getCityNameFromCoords(lat, lon);
-
-    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}¤t=temperature_2m,weather_code,wind_speed_10m`;
-    const weatherRes = await fetchWithTimeout(weatherUrl, 7000);
-    if (!weatherRes.ok) {
-      throw new Error(`Weather API status ${weatherRes.status}`);
+    function isValidCoords(lat, lon) {
+      const nLat = Number(lat);
+      const nLon = Number(lon);
+      return (
+        Number.isFinite(nLat) &&
+        Number.isFinite(nLon) &&
+        nLat >= -90 &&
+        nLat <= 90 &&
+        nLon >= -180 &&
+        nLon <= 180
+      );
     }
 
-    const weatherData = await weatherRes.json();
-    if (!weatherData.current) {
-      throw new Error("Missing current weather payload");
-    }
-
-    const current = weatherData.current;
-    const temp = Math.round(current.temperature_2m);
-    const code = current.weather_code;
-    const wind = current.wind_speed_10m;
-
-    cityEl.textContent = displayName;
-    tempEl.textContent = `${temp}°C`;
-    descEl.textContent = weatherCodes[code] || `Wind: ${wind} km/h`;
-  } catch (error) {
-    console.error("Weather error:", error);
-    cityEl.textContent = fallbackName || "Weather Unavailable";
-    tempEl.textContent = "--°";
-    descEl.textContent = error.name === "AbortError"
-      ? "Request timed out (retry)"
-      : "Connection error (check internet)";
-  }
-}
-
-async function fetchWeather(city) {
-  const cityEl = document.getElementById('weather-city');
-  const tempEl = document.getElementById('weather-temp');
-  const descEl = document.getElementById('weather-desc');
-
-  try {
-    descEl.textContent = "Searching...";
-
-    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
-    const geoRes = await fetchWithTimeout(geoUrl, 6000);
-    if (!geoRes.ok) {
-      throw new Error(`Geocoding status ${geoRes.status}`);
-    }
-
-    const geoData = await geoRes.json();
-    if (!geoData.results || geoData.results.length === 0) {
-      cityEl.textContent = "City Not Found";
-      tempEl.textContent = "--°";
-      descEl.textContent = "Check spelling & retry";
-      return;
-    }
-
-    const { latitude, longitude, name, country } = geoData.results[0];
-    const formattedName = country ? `${name}, ${country}` : name;
-    await fetchWeatherByCoords(latitude, longitude, formattedName);
-  } catch (error) {
-    console.error("City search error:", error);
-    descEl.textContent = error.name === "AbortError"
-      ? "Search timed out (retry)"
-      : "Connection error (check internet)";
-  }
-}
-
-function searchWeather() {
-  const input = document.getElementById('city-input');
-  const city = input.value.trim();
-  if (city) {
-    fetchWeather(city);
-  }
-}
-
-async function fallbackToIPLocation() {
-  try {
-    const ipRes = await fetchWithTimeout('https://ipwho.is/', 4000);
-    if (ipRes.ok) {
-      const ipData = await ipRes.json();
-      if (ipData.success && ipData.latitude && ipData.longitude) {
-        const label = ipData.country_code ? `${ipData.city}, ${ipData.country_code}` : ipData.city;
-        await fetchWeatherByCoords(ipData.latitude, ipData.longitude, label);
-        return;
+    async function fetchWithTimeout(url, timeoutMs = 6000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
       }
     }
-  } catch (e) {
-    console.warn("IP geolocation unavailable, falling back to default city:", e.message);
-  }
-  await fetchWeather("Thanjavur");
-}
 
-function detectLocation() {
-  const cityEl = document.getElementById('weather-city');
-  const descEl = document.getElementById('weather-desc');
+    async function getCityNameFromCoords(lat, lon) {
+      try {
+        const revUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
+        const revRes = await fetchWithTimeout(revUrl, 4000);
+        if (!revRes.ok) throw new Error("Reverse geocode failed");
+        const revData = await revRes.json();
+        const city = revData.city || revData.locality || revData.principalSubdivision;
+        const country = revData.countryCode;
+        if (city) {
+          return country ? `${city}, ${country}` : city;
+        }
+      } catch (e) {
+        console.warn("Reverse geocoding fallback:", e.message);
+      }
+      return `${Number(lat).toFixed(2)}°, ${Number(lon).toFixed(2)}°`;
+    }
 
-  cityEl.textContent = "Locating...";
-  descEl.textContent = "Detecting position...";
+    async function fetchWeatherByCoords(lat, lon, fallbackName = null) {
+      const cityEl = document.getElementById('weather-city');
+      const tempEl = document.getElementById('weather-temp');
+      const descEl = document.getElementById('weather-desc');
 
-  if ("geolocation" in navigator) {
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        fetchWeatherByCoords(position.coords.latitude, position.coords.longitude);
-      },
-      (error) => {
-        console.warn("Browser geolocation denied/unavailable:", error.message);
+      if (!isValidCoords(lat, lon)) {
+        console.warn("Invalid coordinates received:", lat, lon);
+        await fetchWeather("Thanjavur");
+        return;
+      }
+
+      const nLat = Number(lat);
+      const nLon = Number(lon);
+
+      try {
+        descEl.textContent = "Updating...";
+
+        const displayName = fallbackName || await getCityNameFromCoords(nLat, nLon);
+
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(nLat)}&longitude=${encodeURIComponent(nLon)}¤t=temperature_2m,weather_code,wind_speed_10m`;
+        const weatherRes = await fetchWithTimeout(weatherUrl, 7000);
+
+        if (!weatherRes.ok) {
+          const errText = await weatherRes.text().catch(() => "");
+          throw new Error(`Weather API status ${weatherRes.status}: ${errText}`);
+        }
+
+        const weatherData = await weatherRes.json();
+        if (!weatherData.current) {
+          throw new Error("Missing current weather payload");
+        }
+
+        const current = weatherData.current;
+        const temp = Math.round(current.temperature_2m);
+        const code = current.weather_code;
+        const wind = current.wind_speed_10m;
+
+        cityEl.textContent = displayName;
+        tempEl.textContent = `${temp}°C`;
+        descEl.textContent = weatherCodes[code] || `Wind: ${wind} km/h`;
+      } catch (error) {
+        console.error("Weather error:", error);
+        cityEl.textContent = fallbackName || "Weather Unavailable";
+        tempEl.textContent = "--°";
+        descEl.textContent = error.name === "AbortError"
+          ? "Request timed out (retry)"
+          : "Connection error (check internet)";
+      }
+    }
+
+    async function fetchWeather(city) {
+      const cityEl = document.getElementById('weather-city');
+      const tempEl = document.getElementById('weather-temp');
+      const descEl = document.getElementById('weather-desc');
+
+      try {
+        descEl.textContent = "Searching...";
+
+        const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+        const geoRes = await fetchWithTimeout(geoUrl, 6000);
+        if (!geoRes.ok) {
+          throw new Error(`Geocoding status ${geoRes.status}`);
+        }
+
+        const geoData = await geoRes.json();
+        if (!geoData.results || geoData.results.length === 0) {
+          cityEl.textContent = "City Not Found";
+          tempEl.textContent = "--°";
+          descEl.textContent = "Check spelling & retry";
+          return;
+        }
+
+        const { latitude, longitude, name, country } = geoData.results[0];
+        const formattedName = country ? `${name}, ${country}` : name;
+        await fetchWeatherByCoords(latitude, longitude, formattedName);
+      } catch (error) {
+        console.error("City search error:", error);
+        descEl.textContent = error.name === "AbortError"
+          ? "Search timed out (retry)"
+          : "Connection error (check internet)";
+      }
+    }
+
+    function searchWeather() {
+      const input = document.getElementById('city-input');
+      const city = input.value.trim();
+      if (city) {
+        fetchWeather(city);
+      }
+    }
+
+    async function fallbackToIPLocation() {
+      try {
+        const ipRes = await fetchWithTimeout('https://ipwho.is/', 4000);
+        if (ipRes.ok) {
+          const ipData = await ipRes.json();
+          if (ipData.success && isValidCoords(ipData.latitude, ipData.longitude)) {
+            const label = ipData.country_code
+              ? `${ipData.city || "Current Location"}, ${ipData.country_code}`
+              : (ipData.city || "Current Location");
+            await fetchWeatherByCoords(ipData.latitude, ipData.longitude, label);
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("IP geolocation unavailable, falling back to default city:", e.message);
+      }
+      await fetchWeather("Thanjavur");
+    }
+
+    function detectLocation() {
+      const cityEl = document.getElementById('weather-city');
+      const descEl = document.getElementById('weather-desc');
+
+      cityEl.textContent = "Locating...";
+      descEl.textContent = "Detecting position...";
+
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            fetchWeatherByCoords(position.coords.latitude, position.coords.longitude);
+          },
+          (error) => {
+            console.warn("Browser geolocation denied/unavailable:", error.message);
+            fallbackToIPLocation();
+          },
+          { timeout: 6000, maximumAge: 300000 }
+        );
+      } else {
         fallbackToIPLocation();
-      },
-      { timeout: 6000, maximumAge: 300000 }
-    );
-  } else {
-    fallbackToIPLocation();
-  }
-}
+      }
+    }
 
-detectLocation();
+    detectLocation();
 
     /* ================= CALCULATOR LOGIC ================= */
     const display = document.getElementById('calc-display');
@@ -736,4 +761,4 @@ detectLocation();
 
 </body>
 </html>
-```[cite: 1]
+```[cite: 1, 2]
